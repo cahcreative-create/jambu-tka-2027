@@ -249,8 +249,9 @@
                 // Initialize Supabase
                 if (typeof supabase !== 'undefined') {
                     supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                    console.log("Supabase initialized");
                 } else {
-                    console.warn("Supabase library not loaded. Using mock mode for demo.");
+                    console.warn("Supabase library not loaded.");
                 }
 
                 // Check Hash for Direct Routing
@@ -261,7 +262,6 @@
 
             } catch (error) {
                 console.error("Init Error:", error);
-                Swal.fire("Error", "Gagal memuat sistem. Periksa koneksi internet.", "error");
             } finally {
                 // PERBAIKAN KRITIS: Pastikan loading screen hilang dan login view muncul
                 // terlepas dari apakah inisialisasi berhasil atau gagal.
@@ -391,7 +391,7 @@
 
             } catch (err) {
                 console.error(err);
-                Swal.fire("Error Sistem", err.message, "error");
+                Swal.fire("Error Sistem", err.message || "Gagal menghubungi server.", "error");
             } finally {
                 btn.innerHTML = originalText;
                 btn.disabled = false;
