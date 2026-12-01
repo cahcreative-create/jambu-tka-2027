@@ -150,19 +150,73 @@
         }
 
         document.getElementById('login-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const btn = e.target.querySelector('button');
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
+    e.preventDefault();
+    
+    const btn = e.target.querySelector('button');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memproses...';
+    btn.disabled = true;
+
+    try {
+        // Panggil RPC loginUser
+        const { data, error } = await supabaseClient.rpc('cbt_api', {
+            p_action: 'loginUser',
+            p_args: JSON.stringify([{
+                username: document.getElementById('input-username').value.trim(),
+                password: document.getElementById('input-password').value.trim(),
+                schoolCode: document.getElementById('input-school-code').value.trim() || null
+            }])
+        });
+
+        if (error) throw error;
+
+        // PERBAIKAN UTAMA: Cek apakah data sudah berupa objek atau masih string
+        let res;
+        if (typeof data === 'string') {
+            res = JSON.parse(data);
+        } else {
+            res = data; // Data sudah berupa objek JSON dari Supabase
+        }
+        
+        if (res.success) {
+            currentUser = res.session;
+            appSettings = res.settings;
             
-            try {
-                const res = await supabaseClient.rpc('cbt_api', {
-                    p_action: 'loginUser',
-                    p_args: JSON.stringify([{
-                        username: document.getElementById('input-username').value,
-                        password: document.getElementById('input-password').value,
-                        schoolCode: document.getElementById('input-school-code').value
-                    }])
-                });
+            // Routing berdasarkan Role
+            const role = res.session.Role;
+            const schoolCode = res.session.school_code;
+
+            if (role === 'ADMIN_PUSAT') {
+                window.location.hash = '#admin-center';
+                renderAdminPusat();
+            } else if (role === 'ADMIN_SEKOLAH') {
+                window.location.hash = `#school/${schoolCode}/admin`;
+                renderAdminSekolah();
+            } else if (role === 'SISWA') {
+                window.location.hash = `#school/${schoolCode}/student`;
+                renderSiswa();
+            }
+            
+            Swal.fire({
+                icon: 'success',
+                title: 'Login Berhasil',
+                text: `Selamat datang, ${res.session.FullName}`,
+                timer: 1500,
+                showConfirmButton: false
+            });
+
+        } else {
+            Swal.fire("Login Gagal", res.message || "Periksa kembali username/password.", "error");
+        }
+
+    } catch (err) {
+        console.error("Login Error:", err);
+        Swal.fire("Error Sistem", err.message || "Terjadi kesalahan koneksi.", "error");
+    } finally {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+    }
+});
                 
                 const data = JSON.parse(res.data);
                 if (data.success) {
