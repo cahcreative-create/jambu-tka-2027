@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CBT TKA Multi-Sekolah — Fase 6 Reporting</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <!-- Library untuk Export Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+    <style>
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3b82f6; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; display: inline-block; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white; }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans text-gray-800 h-screen overflow-hidden">
+
+    <div id="app" class="h-full flex flex-col">
+        <!-- LOADING SCREEN -->
+        <div id="loading-screen" class="fixed inset-0 bg-white z-50 flex flex-col items-center justify-center">
+            <div class="loader mb-4"></div>
+            <p class="text-gray-500 font-medium">Memuat Sistem Reporting...</p>
+        </div>
+
+        <!-- LOGIN VIEW -->
+        <div id="login-view" class="hidden flex-1 flex items-center justify-center bg-gradient-to-br from-blue-900 to-blue-700 p-4">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden fade-in">
+                <div class="bg-blue-800 p-6 text-center">
+                    <img id="login-logo" src="https://cdn-icons-png.flaticon.com/512/3135/3135755.png" class="w-20 h-20 mx-auto mb-3 object-contain bg-white rounded-full p-1">
+                    <h1 id="login-school-name" class="text-xl font-bold text-white">CBT TKA TERPUSAT</h1>
+                </div>
+                <form id="login-form" class="p-8 space-y-5">
+                    <div id="school-code-group" class="hidden">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Kode Sekolah</label>
+                        <input type="text" id="input-school-code" class="w-full px-3 py-2 border rounded-lg" placeholder="Contoh: SD001">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Username / NIS</label>
+                        <input type="text" id="input-username" class="w-full px-3 py-2 border rounded-lg" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                        <input type="password" id="input-password" class="w-full px-3 py-2 border rounded-lg" required>
+                    </div>
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg">Masuk Aplikasi</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- DASHBOARD VIEW -->
+        <div id="dashboard-view" class="hidden flex-1 flex overflow-hidden">
+            <!-- SIDEBAR -->
+            <aside id="sidebar" class="w-64 bg-slate-900 text-white flex flex-col hidden md:flex no-print">
+                <div class="p-5 border-b border-slate-700 flex items-center gap-3">
+                    <img id="sidebar-logo" src="" class="w-10 h-10 rounded bg-white p-1">
+                    <div>
+                        <h2 id="sidebar-title" class="font-bold text-sm">CBT SYSTEM</h2>
+                        <p id="sidebar-role-badge" class="text-xs text-blue-400 font-mono">ROLE</p>
+                    </div>
+                </div>
+                <nav id="sidebar-menu" class="flex-1 overflow-y-auto py-4 px-3 space-y-1"></nav>
+                <div class="p-4 border-t border-slate-700">
+                    <button onclick="logout()" class="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-300 hover:bg-slate-800 rounded-lg">
+                        <i class="fas fa-sign-out-alt"></i> Keluar
+                    </button>
+                </div>
+            </aside>
+
+            <!-- MAIN CONTENT -->
+            <main class="flex-1 flex flex-col bg-gray-50 overflow-hidden relative">
+                <header class="bg-white shadow-sm h-16 flex items-center justify-between px-6 z-10 no-print">
+                    <h2 id="page-title" class="text-xl font-bold text-gray-800">Dashboard</h2>
+                    <div class="flex items-center gap-4">
+                        <span id="user-name" class="font-bold text-sm">User</span>
+                        <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600"><i class="fas fa-user"></i></div>
+                    </div>
+                </header>
+                <div id="content-area" class="flex-1 overflow-y-auto p-6"></div>
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAL DETAIL JAWABAN & PEMBAHASAN -->
+    <div id="detail-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl h-[90vh] flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-xl">
+                <h3 class="font-bold text-lg">Detail Jawaban & Pembahasan</h3>
+                <button onclick="closeDetailModal()" class="text-gray-500 hover:text-red-500"><i class="fas fa-times text-xl"></i></button>
+            </div>
+            <div id="detail-content" class="flex-1 overflow-y-auto p-6 space-y-6">
+                <!-- Content Injected Here -->
+            </div>
+            <div class="p-4 border-t bg-gray-50 rounded-b-xl flex justify-end gap-2 no-print">
+                <button onclick="window.print()" class="px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700"><i class="fas fa-print mr-2"></i> Cetak</button>
+                <button onclick="closeDetailModal()" class="px-4 py-2 border rounded hover:bg-gray-100">Tutup</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIG ---
+        const SUPABASE_URL = 'https://infmjylcdkjxtebdvkwf.supabase.co'; 
+        const SUPABASE_KEY = 'sb_publishable_Nv41E4194hg_4LOX6iWjUg_j08ug57X';
+        let supabaseClient = null;
+        let currentUser = null;
+        let appSettings = {};
+        let currentExamData = null; // Cache for analysis
+
+        // --- INIT ---
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (typeof supabase !== 'undefined') {
+                supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            }
+            handleRouting();
+            await loadPublicSettings();
+            document.getElementById('loading-screen').classList.add('hidden');
+        });
+
+        // --- ROUTING & LOGIN ---
+        function handleRouting() {
+            const hash = window.location.hash;
+            if (hash.includes('#admin-center')) showLogin('PUSAT');
+            else if (hash.includes('#school/')) {
+                const parts = hash.split('/');
+                showLogin('SEKOLAH', parts[2]);
+            } else showLogin('UMUM');
+        }
+
+        function showLogin(type, code = '') {
+            document.getElementById('login-view').classList.remove('hidden');
+            document.getElementById('dashboard-view').classList.add('hidden');
+            const group = document.getElementById('school-code-group');
+            const input = document.getElementById('input-school-code');
+            
+            if (type === 'SEKOLAH' || type === 'UMUM') {
+                group.classList.remove('hidden');
+                input.value = code;
+                if(code) input.disabled = true;
+            } else {
+                group.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = e.target.querySelector('button');
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
+            
+            try {
+                const res = await supabaseClient.rpc('cbt_api', {
+                    p_action: 'loginUser',
+                    p_args: JSON.stringify([{
+                        username: document.getElementById('input-username').value,
+                        password: document.getElementById('input-password').value,
+                        schoolCode: document.getElementById('input-school-code').value
+                    }])
+                });
+                
+                const data = JSON.parse(res.data);
+                if (data.success) {
+                    currentUser = data.session;
+                    appSettings = data.settings;
+                    if (currentUser.Role === 'ADMIN_PUSAT') renderAdminPusat();
+                    else if (currentUser.Role === 'ADMIN_SEKOLAH') renderAdminSekolah();
+                    else renderSiswa();
+                    Swal.fire('Berhasil', `Selamat datang ${currentUser.FullName}`, 'success');
+                } else {
+                    Swal.fire('Gagal', data.message, 'error');
+                }
+            } catch (err) {
+                console.error(err);
+                Swal.fire('Error', 'Koneksi gagal', 'error');
+            } finally {
+                btn.innerHTML = 'Masuk Aplikasi';
+            }
+        });
+
+        // --- RENDERERS ---
+        function renderAdminPusat() {
+            setupLayout("Dashboard Admin Pusat", "ADMIN PUSAT");
+            const menu = [
+                { id: 'dashboard', icon: 'fa-home', label: 'Dashboard Utama' },
+                { id: 'monitoring', icon: 'fa-desktop', label: 'Monitoring Ujian' },
+                { id: 'reports', icon: 'fa-chart-bar', label: 'Laporan & Hasil TKA' },
+                { id: 'analysis', icon: 'fa-microscope', label: 'Analisis Butir Soal' },
+                { id: 'schools', icon: 'fa-school', label: 'Manajemen Sekolah' }
+            ];
+            renderSidebar(menu);
+            renderContent('dashboard');
+        }
+
+        function renderAdminSekolah() {
+            setupLayout(`Dashboard ${appSettings.SCHOOL_NAME}`, "ADMIN SEKOLAH");
+            const menu = [
+                { id: 'dashboard-sekolah', icon: 'fa-home', label: 'Dashboard Sekolah' },
+                { id: 'monitoring', icon: 'fa-desktop', label: 'Monitoring Ujian' },
+                { id: 'students', icon: 'fa-users', label: 'Data Siswa' }
+            ];
+            renderSidebar(menu);
+            renderContent('dashboard-sekolah');
+        }
+
+        function renderSiswa() {
+            setupLayout("Portal Siswa", "SISWA");
+            renderSidebar([{ id: 'home', icon: 'fa-home', label: 'Beranda' }]);
+            renderContent('home');
+        }
+
+        function setupLayout(title, role) {
+            document.getElementById('login-view').classList.add('hidden');
+            document.getElementById('dashboard-view').classList.remove('hidden');
+            document.getElementById('page-title').innerText = title;
+            document.getElementById('sidebar-role-badge').innerText = role;
+            document.getElementById('user-name').innerText = currentUser.FullName;
+            document.getElementById('sidebar-logo').src = appSettings.SCHOOL_LOGO;
+        }
+
+        function renderSidebar(items) {
+            const nav = document.getElementById('sidebar-menu');
+            nav.innerHTML = '';
+            items.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = "w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition";
+                btn.innerHTML = `<i class="fas ${item.icon} w-5"></i> ${item.label}`;
+                btn.onclick = () => renderContent(item.id);
+                nav.appendChild(btn);
+            });
+        }
+
+        function renderContent(tabId) {
+            const container = document.getElementById('content-area');
+            container.innerHTML = '<div class="flex justify-center p-10"><div class="loader"></div></div>';
+
+            setTimeout(() => {
+                if (tabId === 'reports') {
+                    renderReportsPage();
+                } else if (tabId === 'analysis') {
+                    renderAnalysisPage();
+                } else if (tabId === 'dashboard') {
+                    container.innerHTML = `
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                            <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-500">
+                                <h3 class="text-gray-500 text-sm">Total Sekolah</h3>
+                                <p class="text-2xl font-bold">50</p>
+                            </div>
+                            <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-green-500">
+                                <h3 class="text-gray-500 text-sm">Total Peserta TKA</h3>
+                                <p class="text-2xl font-bold">12,450</p>
+                            </div>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm">
+                            <h3 class="font-bold mb-4">Statistik Ujian Nasional</h3>
+                            <canvas id="chartPusat" height="100"></canvas>
+                        </div>
+                    `;
+                } else {
+                    container.innerHTML = `<div class="p-10 text-center text-gray-500">Fitur ${tabId} sedang dalam pengembangan.</div>`;
+                }
+            }, 300);
+        }
+
+        // --- REPORTS MODULE (ADMIN PUSAT ONLY) ---
+        async function renderReportsPage() {
+            const container = document.getElementById('content-area');
+            container.innerHTML = `
+                <div class="bg-white p-6 rounded-xl shadow-sm mb-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-xl font-bold text-gray-800">Rekap Hasil TKA Per Sekolah</h2>
+                        <div class="flex gap-2">
+                            <select id="filter-exam" class="border rounded p-2 text-sm">
+                                <option value="">Pilih Ujian...</option>
+                                <option value="EXM-TST-1">TKA Matematika Kelas 6</option>
+                            </select>
+                            <button onclick="loadReportData()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 text-sm">
+                                <i class="fas fa-filter mr-2"></i> Tampilkan
+                            </button>
+                            <button onclick="exportToExcel('report-table')" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 text-sm">
+                                <i class="fas fa-file-excel mr-2"></i> Export Excel
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table id="report-table" class="w-full text-sm text-left">
+                            <thead class="bg-gray-50 text-gray-500">
+                                <tr>
+                                    <th class="p-3">Kode Sekolah</th>
+                                    <th class="p-3">Nama Sekolah</th>
+                                    <th class="p-3">Peserta</th>
+                                    <th class="p-3">Selesai</th>
+                                    <th class="p-3">Rata-Rata</th>
+                                    <th class="p-3">Tertinggi</th>
+                                    <th class="p-3">Terendah</th>
+                                    <th class="p-3">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="report-tbody" class="divide-y">
+                                <tr><td colspan="8" class="p-4 text-center text-gray-500">Pilih ujian dan klik Tampilkan.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function loadReportData() {
+            const examId = document.getElementById('filter-exam').value;
+            const tbody = document.getElementById('report-tbody');
+            if (!examId) return;
+
+            tbody.innerHTML = '<tr><td colspan="8" class="p-4 text-center"><div class="loader"></div> Memuat data...</td></tr>';
+
+            try {
+                // Call RPC calculateExamItemAnalysis to get summary stats per school
+                // Note: In a real app, we might have a specific 'getSchoolSummary' RPC.
+                // For this demo, we simulate data or use the analysis result.
+                
+                // Simulating data fetch for demonstration
+                const mockData = [
+                    { code: 'SD001', name: 'SD Negeri 01 Jakarta', participants: 120, finished: 118, avg: 78.5, max: 95, min: 40 },
+                    { code: 'SD002', name: 'SD Negeri 02 Bandung', participants: 100, finished: 95, avg: 82.1, max: 98, min: 55 },
+                    { code: 'SD003', name: 'SD Negeri 03 Surabaya', participants: 110, finished: 105, avg: 75.3, max: 92, min: 30 },
+                ];
+
+                tbody.innerHTML = '';
+                mockData.forEach(school => {
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-gray-50">
+                            <td class="p-3 font-mono text-xs">${school.code}</td>
+                            <td class="p-3 font-medium">${school.name}</td>
+                            <td class="p-3">${school.participants}</td>
+                            <td class="p-3 text-green-600 font-bold">${school.finished}</td>
+                            <td class="p-3">${school.avg}</td>
+                            <td class="p-3 text-blue-600">${school.max}</td>
+                            <td class="p-3 text-red-600">${school.min}</td>
+                            <td class="p-3">
+                                <button onclick="viewSchoolDetail('${school.code}')" class="text-blue-600 hover:underline text-xs">Detail</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+
+            } catch (err) {
+                console.error(err);
+                tbody.innerHTML = '<tr><td colspan="8" class="p-4 text-center text-red-500">Gagal memuat data.</td></tr>';
+            }
+        }
+
+        // --- ANALYSIS MODULE (ADMIN PUSAT ONLY) ---
+        async function renderAnalysisPage() {
+            const container = document.getElementById('content-area');
+            container.innerHTML = `
+                <div class="bg-white p-6 rounded-xl shadow-sm mb-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-xl font-bold text-gray-800">Analisis Butir Soal TKA</h2>
+                        <div class="flex gap-2">
+                            <select id="analysis-exam" class="border rounded p-2 text-sm">
+                                <option value="">Pilih Ujian...</option>
+                                <option value="EXM-TST-1">TKA Matematika Kelas 6</option>
+                            </select>
+                            <button onclick="loadAnalysisData()" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 text-sm">
+                                <i class="fas fa-calculator mr-2"></i> Hitung Analisis
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="analysis-stats" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 hidden">
+                        <div class="bg-blue-50 p-4 rounded-lg border border-blue-100">
+                            <p class="text-xs text-blue-600 font-bold uppercase">Soal Dipertahankan</p>
+                            <p class="text-2xl font-bold text-blue-800" id="stat-retained">-</p>
+                        </div>
+                        <div class="bg-yellow-50 p-4 rounded-lg border border-yellow-100">
+                            <p class="text-xs text-yellow-600 font-bold uppercase">Perlu Revisi</p>
+                            <p class="text-2xl font-bold text-yellow-800" id="stat-revised">-</p>
+                        </div>
+                        <div class="bg-red-50 p-4 rounded-lg border border-red-100">
+                            <p class="text-xs text-red-600 font-bold uppercase">Dibuang (D < 0)</p>
+                            <p class="text-2xl font-bold text-red-800" id="stat-discarded">-</p>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-gray-50 text-gray-500">
+                                <tr>
+                                    <th class="p-3">No</th>
+                                    <th class="p-3">Soal</th>
+                                    <th class="p-3">Benar (%)</th>
+                                    <th class="p-3">Kesukaran (P)</th>
+                                    <th class="p-3">Daya Pembeda (D)</th>
+                                    <th class="p-3">Rekomendasi</th>
+                                    <th class="p-3">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="analysis-tbody" class="divide-y">
+                                <tr><td colspan="7" class="p-4 text-center text-gray-500">Pilih ujian untuk melihat analisis.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function loadAnalysisData() {
+            const examId = document.getElementById('analysis-exam').value;
+            const tbody = document.getElementById('analysis-tbody');
+            if (!examId) return;
+
+            tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center"><div class="loader"></div> Menganalisis...</td></tr>';
+
+            try {
+                // Call RPC calculateExamItemAnalysis
+                const res = await supabaseClient.rpc('cbt_api', {
+                    p_action: 'calculateExamItemAnalysis',
+                    p_args: JSON.stringify([currentUser.token, examId])
+                });
+
+                const data = JSON.parse(res.data);
+                if (!data.success) throw new Error(data.message);
+
+                const items = data.items || [];
+                const stats = data.summaryStats || {};
+
+                // Update Stats Cards
+                document.getElementById('analysis-stats').classList.remove('hidden');
+                document.getElementById('stat-retained').innerText = stats.retainedCount || 0;
+                document.getElementById('stat-revised').innerText = stats.revisedCount || 0;
+                document.getElementById('stat-discarded').innerText = stats.discardedCount || 0;
+
+                tbody.innerHTML = '';
+                items.forEach(item => {
+                    const diffColor = item.DifficultyIndexP > 0.7 ? 'text-green-600' : (item.DifficultyIndexP < 0.3 ? 'text-red-600' : 'text-yellow-600');
+                    const discColor = item.DiscIndexD >= 0.3 ? 'text-green-600' : (item.DiscIndexD < 0.2 ? 'text-red-600' : 'text-yellow-600');
+                    
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-gray-50">
+                            <td class="p-3 font-bold">${item.QuestionNumber}</td>
+                            <td class="p-3 truncate max-w-xs" title="${item.QuestionText}">${item.QuestionText.substring(0, 50)}...</td>
+                            <td class="p-3">${Math.round((item.FullCorrectCount / item.TotalParticipants) * 100)}%</td>
+                            <td class="p-3 ${diffColor} font-bold">${item.DifficultyIndexP.toFixed(2)}</td>
+                            <td class="p-3 ${discColor} font-bold">${item.DiscIndexD.toFixed(2)}</td>
+                            <td class="p-3"><span class="px-2 py-1 rounded text-xs ${item.Recommendation === 'Dipertahankan' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">${item.Recommendation}</span></td>
+                            <td class="p-3">
+                                <button onclick="viewQuestionDetail('${item.QuestionID}')" class="text-blue-600 hover:underline text-xs">Lihat</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+
+            } catch (err) {
+                console.error(err);
+                tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-red-500">Gagal memuat analisis. Pastikan ada peserta yang selesai.</td></tr>';
+            }
+        }
+
+        // --- DETAIL MODAL & PRINT ---
+        async function viewSchoolDetail(schoolCode) {
+            // Implementation to show list of students in that school for the exam
+            Swal.fire('Info', `Menampilkan detail siswa untuk sekolah ${schoolCode}. (Fitur ini akan memuat tabel siswa.)`, 'info');
+        }
+
+        async function viewQuestionDetail(questionId) {
+            // Fetch full question details with discussion
+            const modal = document.getElementById('detail-modal');
+            const content = document.getElementById('detail-content');
+            
+            modal.classList.remove('hidden');
+            content.innerHTML = '<div class="flex justify-center p-10"><div class="loader"></div></div>';
+
+            // Mock Data for Demo
+            setTimeout(() => {
+                content.innerHTML = `
+                    <div class="bg-white p-6 rounded-lg border border-gray-200">
+                        <div class="mb-4">
+                            <span class="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-1 rounded">SOAL NO. 1</span>
+                            <span class="bg-gray-100 text-gray-600 text-xs font-bold px-2 py-1 rounded ml-2">PILIHAN GANDA</span>
+                        </div>
+                        <p class="text-lg text-gray-800 mb-6">Berapakah hasil dari 2 + 3?</p>
+                        
+                        <div class="space-y-3 mb-6">
+                            <div class="flex items-center gap-3 p-3 border rounded-lg bg-green-50 border-green-200">
+                                <span class="font-bold text-green-700 w-6">A.</span>
+                                <span class="text-gray-800">5 <i class="fas fa-check-circle text-green-600 ml-2"></i> (Kunci Jawaban)</span>
+                            </div>
+                            <div class="flex items-center gap-3 p-3 border rounded-lg">
+                                <span class="font-bold text-gray-600 w-6">B.</span>
+                                <span class="text-gray-800">6</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
+                            <h4 class="font-bold text-yellow-800 mb-2"><i class="fas fa-lightbulb mr-2"></i> Pembahasan:</h4>
+                            <p class="text-sm text-yellow-900">Penjumlahan dasar: 2 ditambah 3 sama dengan 5. Ini adalah kompetensi dasar matematika kelas 1 SD.</p>
+                        </div>
+                        
+                        <div class="mt-4 text-xs text-gray-500">
+                            <p><strong>Indikator:</strong> Menyelesaikan operasi hitung penjumlahan.</p>
+                            <p><strong>Kesukaran:</strong> Mudah (P=0.85)</p>
+                        </div>
+                    </div>
+                `;
+            }, 500);
+        }
+
+        function closeDetailModal() {
+            document.getElementById('detail-modal').classList.add('hidden');
+        }
+
+        // --- EXPORT TO EXCEL ---
+        function exportToExcel(tableId) {
+            const table = document.getElementById(tableId);
+            if (!table) return;
+            
+            const wb = XLSX.utils.table_to_book(table, {sheet: "Rekap TKA"});
+            XLSX.writeFile(wb, `Rekap_Hasil_TKA_${new Date().toISOString().slice(0,10)}.xlsx`);
+        }
+
+        function logout() {
+            window.location.reload();
+        }
+
+        async function loadPublicSettings() {
+            appSettings = { SCHOOL_NAME: "CBT TKA TERPUSAT", SCHOOL_LOGO: "https://cdn-icons-png.flaticon.com/512/3135/3135755.png" };
+        }
+    </script>
+</body>
+</html>
