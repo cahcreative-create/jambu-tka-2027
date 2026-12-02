@@ -173,18 +173,25 @@ const state = {
 
 document.addEventListener('DOMContentLoaded', async () => {
   try {
+    // Inisialisasi Supabase dengan error handling
     if (typeof supabase !== 'undefined') {
-      supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      try {
+        supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        console.log("Supabase client initialized");
+      } catch (err) {
+        console.warn("Supabase initialization failed:", err);
+        supabaseClient = null;
+      }
     } else {
       console.warn("Supabase library not loaded. Using mock mode.");
     }
 
-    // DIPERBAIKI: Cek session tersimpan & validasi
+    // Cek session tersimpan & validasi
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
+    if (saved && supabaseClient) {
       try {
         const { session, settings } = JSON.parse(saved);
-        if (session?.token && supabaseClient) {
+        if (session?.token) {
           const { data, error } = await supabaseClient.rpc('cbt_api', {
             p_action: 'validateSession',
             p_args: JSON.stringify([session.token])
@@ -209,8 +216,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     await loadPublicSettings();
   } catch (error) {
     console.error("Init Error:", error);
-    Swal.fire("Error", "Gagal memuat sistem. Periksa koneksi internet.", "error");
+    // Jangan tampilkan error yang blocking, lanjutkan ke login
   } finally {
+    // DIPERBAIKI KRITIS: Loading screen SELALU di-hide
     document.getElementById('loading-screen').classList.add('hidden');
     document.getElementById('login-view').classList.remove('hidden');
   }
@@ -283,6 +291,11 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     return;
   }
 
+  if (!supabaseClient) {
+    Swal.fire("Error", "Sistem belum terhubung ke database. Periksa koneksi internet.", "error");
+    return;
+  }
+
   const btn = e.target.querySelector('button');
   const originalText = btn.innerHTML;
   btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memproses...';
@@ -314,7 +327,6 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
       currentUser = res.session;
       appSettings = res.settings || {};
 
-      // DIPERBAIKI: Simpan session ke localStorage
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         session: res.session,
         settings: appSettings
@@ -334,7 +346,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     }
   } catch (err) {
     console.error(err);
-    Swal.fire("Error Sistem", err.message, "error");
+    Swal.fire("Error Sistem", err.message || "Terjadi kesalahan saat login.", "error");
   } finally {
     btn.innerHTML = originalText;
     btn.disabled = false;
@@ -625,4 +637,75 @@ function submitExamConfirm() {
     icon: 'warning',
     showCancelButton: true,
     confirmButtonColor: '#3085d6',
-    cancel
+    cancelButtonColor: '#d33',
+    confirmButtonText: 'Ya, Kumpulkan!'
+  }).then((result) => {
+    if (result.isConfirmed) {
+      document.getElementById('exam-interface').classList.add('hidden');
+      document.getElementById('dashboard-view').classList.remove('hidden');
+      Swal.fire('Berhasil!', 'Ujian telah dikumpulkan.', 'success');
+    }
+  });
+}
+
+function logout() {
+  Swal.fire({
+    title: 'Keluar Aplikasi?',
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'Ya'
+  }).then(async (res) => {
+    if(res.isConfirmed) {
+      if (supabaseClient && currentSession?.token) {
+        try {
+          await supabaseClient.rpc('cbt_api', {
+            p_action: 'logoutUser',
+            p_args: JSON.stringify([currentSession.token])
+          });
+        } catch(e) {
+          console.error('Logout RPC error:', e);
+        }
+      }
+      localStorage.removeItem(STORAGE_KEY);
+      window.location.hash = '';
+      window.location.reload();
+    }
+  });
+}
+
+function toggleSidebar() {
+  const sb = document.getElementById('sidebar');
+  sb.classList.toggle('hidden');
+  sb.classList.toggle('absolute');
+  sb.classList.toggle('z-50');
+  sb.classList.toggle('h-full');
+}
+
+async function loadPublicSettings() {
+  appSettings = {
+    SCHOOL_NAME: "CBT TKA TERPUSAT",
+    SCHOOL_LOGO: "https://cdn-icons-png.flaticon.com/512/3135/3135755.png",
+    ACADEMIC_YEAR: "2026/2027"
+  };
+  
+  if(supabaseClient) {
+    try {
+      const { data } = await supabaseClient.rpc('cbt_api', {
+        p_action: 'getPublicSettings',
+        p_args: JSON.stringify([])
+      });
+      if (data) {
+        if (typeof data === 'string') {
+          appSettings = JSON.parse(data);
+        } else {
+          appSettings = data;
+        }
+      }
+    } catch(e) { 
+      console.log("Using default settings"); 
+    }
+  }
+}
+</script>
+</body>
+</html>
